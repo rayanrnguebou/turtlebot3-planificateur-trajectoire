@@ -27,6 +27,7 @@ pas la carte et refuse les missions ; le joystick reste utilisable.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import itertools
 import math
 import os
@@ -36,6 +37,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime
+import numpy as np
 
 from cartographie import Carte, composer, inverser
 from exploration import prochaine_frontiere
@@ -55,20 +57,23 @@ DISTANCE_MANUEL = 0.20          # m : en manuel, interdiction d'avancer (ou de r
 FREIN_MANUEL = 1.0              # en manuel, vitesse max = (distance - 0.20 m) x 1.0 : freinage progressif
 V_SANS_LIDAR = 0.05             # m/s : en manuel sans LiDAR récent, on roule au pas
 DEMI_CONE = math.radians(20)
-ATTENTE_OBSTACLE = 2.5          # s avant de contourner un obstacle immobile
-LIBRE_DEPUIS = 1.0              # s de voie libre avant de repartir
+ATTENTE_OBSTACLE = 1.2          # s avant de contourner un obstacle immobile
+LIBRE_DEPUIS = 0.6              # s de voie libre avant de repartir
 VISEE_OBSTACLE = 0.90           # m de chemin surveillés devant le robot (on prévient tôt)
 ALERTE_MANUEL = 0.50            # m : en manuel, on prévient dès qu'un obstacle est à cette distance
 RAYON_ROBOT = 0.10              # m : distances annoncées depuis le bord du robot, pas son centre
 EN_MISSION = ("planification", "en_route", "obstacle", "recul")
 
 # --- Dégagement : marche arrière automatique quand il est coincé -------------
-RECUL_DISTANCE = 0.20           # m reculés avant de recalculer un chemin
-RECUL_VITESSE = 0.06            # m/s, doucement
+RECUL_DISTANCE = 0.25           # m reculés avant de recalculer un chemin
+RECUL_VITESSE = 0.08            # m/s
 RECUL_PLACE_MINI = 0.35         # m libres derrière (couloir balayé) pour oser reculer
-RECULS_MAX = 3                  # par mission
-OBSTACLE_PROCHE = 0.25          # m : obstacle trop près devant pour repartir en avant
-BLOCAGES_MAX = 4                # obstacles d'affilée sans se rapprocher du but -> on abandonne
+RECULS_MAX = 6                  # par mission
+OBSTACLE_PROCHE = 0.35          # m : obstacle trop près devant pour tourner proprement -> on recule
+BLOCAGES_MAX = 8                # obstacles d'affilée sans se rapprocher du but -> on abandonne
+# Approche lente : la vitesse diminue avec la place libre devant (couloir du robot)
+APPROCHE_GAIN = 0.6             # (m/s) par mètre libre au-delà de 0,15 m
+APPROCHE_V_MIN = 0.04           # m/s : on avance toujours un peu tant que la voie est libre
 PROGRES_MINI = 0.15             # m gagnés vers le but pour compter comme un progrès
 
 # --- Exploration autonome -----------------------------------------------------
@@ -988,6 +993,11 @@ class Cerveau:
             if cmd.arrive:
                 self._arrivee()
                 return 0.0, 0.0
+            # Approche lente : plus la voie est encombrée devant, plus il ralentit (sans s'arrêter)
+            if cmd.v > 0 and self.couloir_avant is not None:
+                limite = max(APPROCHE_V_MIN, (self.couloir_avant - 0.15) * APPROCHE_GAIN)
+                if cmd.v > limite:
+                    cmd = dataclasses.replace(cmd, v=limite, w=cmd.w * limite / cmd.v)
             # Bulle de sécurité : le virage en cours va-t-il frotter un coin, même sur le côté ?
             contact = contact_prevu(angles, dist, cmd.v, cmd.w, rmin) if cmd.v > 0 else None
             if contact is not None:
@@ -1062,8 +1072,16 @@ class Cerveau:
     def _lancer_planification(self):
         pose = self.pose()
         but, algo = self.but, self.algo
-        grille = self.carte.grille_planification(points=[pose[:2], but])
-        prudente = self.carte.grille_planification(points=[pose[:2], but], inconnu_libre=False)
+        vus = None
+        if self.scan and self.instant_scan and time.monotonic() - self.instant_scan < 1.0:
+            angles, dist, rmin, _ = self.scan
+            vus = points_lidar_monde(pose, angles, dist, rmin, rmax=2.5)
+            # le but lui-même ne doit pas être « bouché » par un point de bruit
+            if len(vus):
+                vus = vus[np.hypot(vus[:, 0] - but[0], vus[:, 1] - but[1]) > 0.12]
+        grille = self.carte.grille_planification(points=[pose[:2], but], obstacles=vus)
+        prudente = self.carte.grille_planification(points=[pose[:2], but], inconnu_libre=False,
+                                                   obstacles=vus)
         self.etat = "planification"
         self.resultat_planif = None
 

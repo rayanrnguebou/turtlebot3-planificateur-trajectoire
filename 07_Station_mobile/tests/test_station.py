@@ -227,6 +227,29 @@ def test_mission_avec_obstacle_imprevu_dijkstra():
     assert "obstacle" in types or "itineraire" in types
 
 
+def test_obstacle_absent_de_la_carte_il_contourne_quand_meme():
+    """Cas slam_toolbox : la carte ne voit pas l'obstacle posé devant le robot,
+    seul le LiDAR en direct le voit. Le robot doit contourner et arriver au but."""
+    c = Cerveau(mode="simulation")
+    r = RobotSimule(c)
+    r.start()
+    try:
+        time.sleep(1.2)
+        assert c.nouvelle_mission(2.3, 0.1, "A*")[0]
+        t0, pose = time.time(), False
+        while time.time() - t0 < 90:
+            time.sleep(0.25)
+            if not pose and c.etat == "en_route" and time.time() - t0 > 4:
+                c.carte.integrer = lambda *a, **k: None      # carte figée, comme slam_toolbox à l'arrêt
+                r.poser_obstacle(0.45)
+                pose = True
+            if c.etat in ("arrive", "echec"):
+                break
+        assert pose and c.etat == "arrive" and r.collisions == 0
+    finally:
+        r.arreter.set()
+
+
 def test_mission_but_inaccessible_va_au_plus_pres():
     c, r = mission("A*", but=(-1.6, 0.0))
     assert c.etat == "arrive" and r.collisions == 0
@@ -435,8 +458,9 @@ def test_anti_boucle_abandonne_au_plus_pres():
     c.mission = {"meilleure_d": math.inf, "sans_progres": 0, "debut": time.monotonic(),
                  "tension": None, "distance": 0.0, "obstacles": 0, "replanifications": 0,
                  "algo": "A*", "reculs": 0}
-    resultats = [c._abandon_si_bloque((0.0, 0.0, 0.0)) for _ in range(5)]
-    assert resultats == [False, False, False, False, True]   # 1er = référence, puis 4 sans progrès
+    from cerveau import BLOCAGES_MAX
+    resultats = [c._abandon_si_bloque((0.0, 0.0, 0.0)) for _ in range(BLOCAGES_MAX + 1)]
+    assert resultats == [False] * BLOCAGES_MAX + [True]   # 1er = référence, puis N sans progrès
     assert c.etat == "echec" and c.evenements[-1]["type"] == "bloque_proche"
 
 

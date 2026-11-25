@@ -552,7 +552,7 @@ body { display: flex; justify-content: center; align-items: center; min-height: 
             <div class="touche"><span class="mini" style="background:radial-gradient(circle at 40% 30%,#6ff5ad,#1fbf68 60%,#138a49)">A</span><span><b>GO</b> : lance la mission vers la cible.</span></div>
             <div class="touche"><span class="mini" style="background:radial-gradient(circle at 40% 30%,#ff8f9a,#e23b4c 60%,#a51f2d)">B</span><span><b>ANNUL</b> : arrête la mission. Libère aussi l'arrêt d'urgence.</span></div>
             <div class="touche"><span class="mini" style="background:radial-gradient(circle at 40% 30%,#8fcbff,#2f8ef0 60%,#1b5fae)">X</span><span><b>BASE</b> : retour automatique au point de départ.</span></div>
-            <div class="touche"><span class="mini" style="background:radial-gradient(circle at 40% 30%,#ffe48a,#f2b90d 60%,#b88600);color:#3a2a00">Y</span><span><b>VUE</b> : CARTE (fond sombre) → PLAN (fond blanc, comme un plan papier) → RADAR LiDAR.</span></div>
+            <div class="touche"><span class="mini" style="background:radial-gradient(circle at 40% 30%,#ffe48a,#f2b90d 60%,#b88600);color:#3a2a00">Y</span><span><b>VUE</b> : PLAN (fond blanc, repère gradué, par défaut) → CARTE (fond sombre) → RADAR LiDAR.</span></div>
             <div class="touche"><span class="mini" style="background:radial-gradient(circle at 38% 30%,#ff8a8f,#f0303f 35%,#b3101d 75%);box-shadow:0 0 0 3px #f5c518">!</span><span><b>ARRÊT D'URGENCE</b> : stoppe tout, tout de suite. Appuie à nouveau pour libérer.</span></div>
             <div class="touche"><span class="mini stk"></span><span><b>Stick MANUEL</b> : conduite à la main, en secours. Il annule la mission en cours.</span></div>
             <div class="touche"><span class="mini gach">L R</span><span><b>Gâchettes</b> : zoom arrière (L) et avant (R). Glisse sur l'écran pour déplacer la vue.</span></div>
@@ -593,9 +593,9 @@ body { display: flex; justify-content: center; align-items: center; min-height: 
           <ol class="etapes">
             <li>Il s'arrête et prévient : <span class="citation">Oh ! Attention, obstacle !</span></li>
             <li>Si l'obstacle s'en va, il repart : <span class="citation">Je repars.</span></li>
-            <li>S'il reste plus de 2,5 s, il recalcule un chemin : <span class="citation">Je contourne l'obstacle.</span></li>
+            <li>S'il reste plus de 1,2 s, il recalcule un chemin qui passe à côté, en tenant compte de ce que le LiDAR voit à l'instant : <span class="citation">Je contourne l'obstacle.</span></li>
             <li>Il annonce la <b>distance et le côté</b> dès qu'il voit l'obstacle sur son chemin (jusqu'à 90 cm devant) : <span class="citation">Obstacle à 45 cm, devant à gauche. Je change d'itinéraire.</span> En manuel, il prévient dès 50 cm puis freine : <span class="citation">Attention, obstacle à 35 cm, devant. Je ralentis.</span></li>
-            <li>S'il est collé à l'obstacle, il recule d'abord de 20 cm (si la place derrière est libre) : <span class="citation">Je recule pour mieux passer.</span></li>
+            <li>Près d'un obstacle il ralentit doucement au lieu de s'arrêter. À moins de 35 cm, il recule de 25 cm (si la place derrière est libre), jusqu'à 6 fois : <span class="citation">Je recule pour mieux passer.</span></li>
             <li>Après plusieurs essais sans se rapprocher du but, il abandonne au lieu de tourner en rond : <span class="citation">Je n'arrive pas à passer. Je m'arrête au plus près.</span></li>
             <li>Passage étroit : il réessaie avec une marge plus fine, dans la zone déjà vue, et roule doucement : <span class="citation">Passage étroit, j'y vais doucement.</span></li>
             <li>Cible impossible à atteindre (derrière un mur, dans un meuble) : il va au point accessible le plus proche : <span class="citation">Je ne peux pas aller jusque-là. Je vais au plus près.</span></li>
@@ -663,7 +663,7 @@ const $ = (id) => document.getElementById(id);
 const COUL = { "A*": "#39e58c", "Dijkstra": "#49a8ff", "RRT": "#ff9f43" };
 
 let etat = null, carte = null, carteImg = null, versionCarte = -1, chargeCarte = false;
-let dernierOK = 0, dernierEvt = null, vue = "carte";
+let dernierOK = 0, dernierEvt = null, vue = (() => { try { const v = localStorage.getItem("tb3_vue"); return ["carte", "plan", "radar"].includes(v) ? v : "plan"; } catch (e) { return "plan"; } })();   // PLAN (fond blanc) par défaut
 let cible = null;                      // destination choisie, pas encore lancée
 let camera = { x: 0, y: 0, ppm: 70, suivre: true };   // pixels par mètre
 let joy = { actif: false, x: 0, y: 0, id: null };
@@ -1340,7 +1340,7 @@ appui($("bX"), async () => {          // X : retour à la base
   const r = await api("/api/base", { algo: etat && etat.algo });
   if (!(r && r.ok)) flash("REFUSÉ : " + ((r && r.raison) || "pas de réponse").toUpperCase()); else cible = null;
 });
-appui($("bY"), () => { vue = { carte: "plan", plan: "radar", radar: "carte" }[vue]; flash("VUE " + vue.toUpperCase()); majHUD(); });
+appui($("bY"), () => { vue = { plan: "carte", carte: "radar", radar: "plan" }[vue]; try { localStorage.setItem("tb3_vue", vue); } catch (e) {} flash("VUE " + vue.toUpperCase()); majHUD(); });
 appui($("bVitesse"), async () => {     // VITESSE : 1 lent -> 2 normal -> 3 rapide (même en mission)
   if (!etat) return;
   const n = etat.vitesse_niveau % 3 + 1;
@@ -1357,11 +1357,11 @@ appui($("bCmp"), async () => {
   if (!but) { flash("CHOISIS UN POINT SUR LA CARTE À COMPARER"); return; }
   flash("CALCUL A* / DIJKSTRA / RRT…");
   const c = await api("/api/comparer", { x: but[0], y: but[1] });
-  if (c && c.resultats) { comparaisonVisible = c; afficherComparaison(c); vue = "carte"; }
+  if (c && c.resultats) { comparaisonVisible = c; afficherComparaison(c); if (vue === "radar") vue = "plan"; }
 });
 appui($("bLieux"), () => {
   if (panneauLieux && $("panneau").classList.contains("visible")) { $("panneau").classList.remove("visible"); panneauLieux = null; return; }
-  comparaisonVisible = null; vue = "carte"; afficherLieux();
+  comparaisonVisible = null; if (vue === "radar") vue = "plan"; afficherLieux();
 });
 let raz = null;
 $("bRaz").addEventListener("pointerdown", () => { flash("MAINTIENS 1 S POUR EFFACER LA CARTE"); raz = setTimeout(() => { api("/api/effacer_carte"); bip("info"); flash("CARTE EFFACÉE"); }, 1000); });
@@ -1424,7 +1424,7 @@ $("panneau").addEventListener("click", async (ev) => {
   if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 8 || Math.abs(y) > 8) { flash("COORDONNÉES INVALIDES (ENTRE −8 ET 8 M)"); return; }
   cible = arrondir([x, y]); $("panneau").classList.remove("visible");
   camera.suivre = false; camera.x = (cible[0] + (etat && etat.pose ? etat.pose[0] : cible[0])) / 2; camera.y = (cible[1] + (etat && etat.pose ? etat.pose[1] : cible[1])) / 2;
-  if (vue === "radar") vue = "carte";
+  if (vue === "radar") vue = "plan";
   bip("clic"); majFiche();
   if (b.dataset.xy === "go") $("bA").click();
 });

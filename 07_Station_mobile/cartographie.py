@@ -190,7 +190,7 @@ class Carte:
         c1 = min(self.n, max(cs) + marge_cases + 1)
         return l0, l1, c0, c1
 
-    def grille_planification(self, points=(), inconnu_libre=True):
+    def grille_planification(self, points=(), inconnu_libre=True, obstacles=None):
         """Grille (format des algos de la phase 1) recadrée sur la zone utile.
 
         Les cases inconnues sont considérées libres (exploration « optimiste »).
@@ -201,6 +201,15 @@ class Carte:
         d = np.where(e == OCCUPE_UI, OBSTACLE, LIBRE).astype(np.int16)
         if not inconnu_libre:
             d[e == INCONNU_UI] = OBSTACLE
+        if obstacles is not None and len(obstacles):
+            # Couche « obstacles vus MAINTENANT » (LiDAR) : une personne, un carton posé
+            # à l'instant sont évités tout de suite, même s'ils ne sont pas encore sur la carte
+            # (slam_toolbox ne met sa carte à jour que quand le robot roule).
+            o = np.asarray(obstacles, dtype=np.float64)
+            l, c = self.vers_case(o[:, 0], o[:, 1])
+            l, c = l - l0, c - c0
+            ok = (l >= 0) & (l < d.shape[0]) & (c >= 0) & (c < d.shape[1])
+            d[l[ok], c[ok]] = OBSTACLE
         # Bord de la zone = mur (empêche de « sortir » de la carte recadrée)
         d[0, :] = d[-1, :] = d[:, 0] = d[:, -1] = OBSTACLE
         origine = (self.origine[0] + c0 * self.res, self.origine[1] + l0 * self.res)

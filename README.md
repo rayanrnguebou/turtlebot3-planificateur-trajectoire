@@ -44,7 +44,7 @@
 | **Cartographie** | SLAM léger maison (grille d'occupation + recalage de scans) **ou** slam_toolbox (fermeture de boucle). |
 | **Interface** | Une page web servie par le robot, en forme de manette : carte en repère gradué, choix d'un point au doigt ou par coordonnées X/Y, voix, bilan de mission. |
 | **Autonomie** | Exploration seule de la salle, relocalisation n'importe où sur une carte enregistrée, marche arrière pour se dégager, plusieurs cartes nommées. |
-| **Qualité** | 66 tests automatiques, tous verts, lancés à chaque push par GitHub Actions. |
+| **Qualité** | 67 tests automatiques, tous verts, lancés à chaque push par GitHub Actions. |
 
 ```mermaid
 flowchart LR
@@ -251,7 +251,7 @@ Toutes les options et le dépannage : [`07_Station_mobile/LISEZ-MOI.md`](07_Stat
 |---|---|---:|
 | Phase 1 | `cd 03_Phase1_Algorithmes && python -m pytest` | 18 |
 | Phase 2 (sans ROS) | `cd 04_Phase2_Navigation_ROS2/navigation_autonome && python -m pytest test` | 11 |
-| Station mobile | `cd 07_Station_mobile && python -m pytest tests` | 37 |
+| Station mobile | `cd 07_Station_mobile && python -m pytest tests` | 38 |
 
 Les tests de la station font rouler le robot virtuel **en temps réel** (missions complètes,
 obstacle surprise, relocalisation, exploration, cartes nommées, suivi de slam_toolbox) :

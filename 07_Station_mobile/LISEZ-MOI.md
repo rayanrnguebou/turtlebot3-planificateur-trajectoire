@@ -23,11 +23,15 @@ page web. Il n'y a pas d'appli à installer, ni Ubuntu ou ROS sur le PC.
 3. **Il suit le chemin** avec le contrôleur Pure Pursuit de la phase 2. → `controle.py`
 4. **Obstacle imprévu** (une personne, un carton…) : il le voit au LiDAR, s'arrête et dit
    « Oh ! Attention, obstacle ! ». Si l'obstacle part, il repart (« Je repars »). S'il
-   reste plus de 2,5 s, il recalcule un chemin qui le contourne (« Je contourne
-   l'obstacle »). Un mur découvert plus loin déclenche aussi un recalcul. S'il est collé à
-   l'obstacle, il **recule de 20 cm** (si le LiDAR voit la place libre derrière) avant de
-   recalculer. Après 4 blocages sans se rapprocher du but, il s'arrête au plus près au lieu
-   de tourner en rond. Une **bulle de sécurité** prolonge le virage en cours sur 0,6 s : si le
+   reste plus de 1,2 s, il recalcule un chemin qui le contourne (« Je contourne
+   l'obstacle ») en ajoutant **les points LiDAR vus en direct** à la carte : il contourne
+   donc aussi un obstacle que la carte n'a pas encore enregistré (cas de slam_toolbox, qui
+   ne met la carte à jour que quand le robot bouge). Près d'un obstacle il **ralentit
+   progressivement** au lieu de s'arrêter net (il avance toujours un peu tant que la voie
+   est libre). Si l'obstacle est à moins de 35 cm, il **recule de 25 cm** (si le LiDAR voit
+   la place libre derrière), jusqu'à 6 fois par mission, avant de recalculer. Il ne
+   s'arrête au plus près qu'après 8 blocages sans se rapprocher du but.
+   Une **bulle de sécurité** prolonge le virage en cours sur 0,6 s : si le
    bord du robot allait frôler un coin de meuble, même sur le côté, il s'arrête avant. Il **annonce la distance et le côté** de l'obstacle dès qu'il le voit
    (« Obstacle à 45 cm, devant à gauche »), jusqu'à 90 cm devant en mission et 50 cm en manuel.
    → `cerveau.py`
@@ -76,7 +80,7 @@ est affichée en haut à gauche.
 | **A · GO** | lancer la mission autonome vers la cible |
 | **B · ANNUL** | annuler la mission ; libère aussi l'arrêt d'urgence |
 | **X · BASE** | retour automatique au point de départ (H) |
-| **Y · VUE** | CARTE (fond sombre) → PLAN (fond blanc, style plan papier) → RADAR LiDAR |
+| **Y · VUE** | PLAN (fond blanc, repère gradué, vue par défaut) → CARTE (fond sombre) → RADAR LiDAR |
 | **VITESSE** | 1 lent (0,10 m/s) → 2 normal (0,15) → 3 rapide (0,22, le maximum du Burger) ; marche aussi pendant une mission |
 | **ALGO** | change l'algorithme : A\* → Dijkstra → RRT |
 | **COMPARER** | calcule les 3 chemins sur la carte réelle et affiche longueur, temps, nœuds et virages |
@@ -199,7 +203,7 @@ python3 ~/07_Station_mobile/station_mobile.py --slam               # carte par s
 python -m pytest -q tests
 ```
 
-Ces 37 tests vérifient : la carte retrouve les murs, le recalage corrige une erreur
+Ces 38 tests vérifient : la carte retrouve les murs, le recalage corrige une erreur
 d'odométrie de 6 cm et 3°, et les 3 algos contournent la table. A\* explore moins de
 cases que Dijkstra. Les sécurités fonctionnent : plafonnement, homme mort, arrêt
 d'urgence, batterie. Trois missions complètes en simulation (A\*, Dijkstra avec obstacle
