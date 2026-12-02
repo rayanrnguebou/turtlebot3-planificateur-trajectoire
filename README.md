@@ -203,7 +203,8 @@ Données brutes : [`03_Phase1_Algorithmes/exemples/comparaison.csv`](03_Phase1_A
 | Missions A\*, Dijkstra avec obstacle surprise, RRT | Arrivée à moins de 8 cm, **0 collision** |
 | Relocalisation globale (robot posé ailleurs, odométrie à zéro) | **48 / 48** positions correctes, aucune fausse, précision < 10 cm et 5° |
 | Exploration autonome de la salle (5 m × 4 m, meubles) | Salle entière cartographiée (≈ 18 m² libres), **14 explorations sur 14 sans aucun contact** |
-| Robot coincé devant une boîte | Recule de 20 cm, recalcule, arrive |
+| Robot coincé devant une boîte | Recule de 25 cm, recalcule, arrive |
+| Obstacle posé devant le robot, absent de la carte (cas slam_toolbox) | Contourne grâce au LiDAR en direct, arrive sans collision |
 | slam_toolbox (ROS 2 Humble réel + faux robot ROS) | Exploration, enregistrement, redémarrage le robot posé ailleurs, relocalisation, reprise du graphe, mission vers un lieu mémorisé : **OK** |
 
 ## Essayer le projet
